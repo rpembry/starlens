@@ -26,10 +26,11 @@ function toggle(id, visible, label) {
 function conceal() {
   pending.abort();
   pending = new AbortController();
+  if (byId("scanDialog").open) byId("scanDialog").close();
   if (qrUrl) URL.revokeObjectURL(qrUrl);
   qrUrl = null;
   byId("qr").removeAttribute("src");
-  toggle("qrButton", false, "Show pairing code");
+  byId("qrButton").setAttribute("aria-expanded", "false");
   for (const field of ["clientId", "clientSecret", "expires"]) byId(field).textContent = "";
   toggle("credentials", false, "Reveal credentials");
 }
@@ -132,13 +133,19 @@ byId("check").addEventListener("click", async () => {
   byId("check").textContent = "Check setup";
 });
 
+byId("hideQr").addEventListener("click", conceal);
+byId("scanDialog").addEventListener("cancel", event => {
+  event.preventDefault();
+  conceal();
+});
 byId("qrButton").addEventListener("click", () => {
   if (qrUrl) return conceal();
   request("qrButton", "qr", (image) => {
     if (!image.type.startsWith("image/svg+xml")) throw new Error();
     qrUrl = URL.createObjectURL(image);
     byId("qr").src = qrUrl;
-    toggle("qrButton", true, "Hide pairing code");
+    byId("qrButton").setAttribute("aria-expanded", "true");
+    byId("scanDialog").showModal();
   });
 });
 byId("qr").addEventListener("error", () => {
@@ -152,15 +159,27 @@ function validateRemote(data) {
   if (!data.client_id || !data.client_secret || data.url !== endpoint) throw new Error();
 }
 
+function downloadConfig(data, filename) {
+  const file = new Blob([JSON.stringify(data)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+byId("phoneFile").addEventListener("click", () => {
+  request("phoneFile", "phone", (data) => {
+    if (data.starlens !== 1 || data.url !== location.origin || !data.client_id || !data.client_secret)
+      throw new Error();
+    downloadConfig(data, "starlens-phone.json");
+  });
+});
+
 byId("remoteFile").addEventListener("click", () => {
   request("remoteFile", "remote", (data) => {
     validateRemote(data);
-    const file = new Blob([JSON.stringify(data)], { type: "application/json" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(file);
-    link.download = "starlens-remote.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    downloadConfig(data, "starlens-remote.json");
   });
 });
 

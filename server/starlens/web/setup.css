@@ -71,7 +71,7 @@ small { display: block; color: var(--muted); margin-top: 14px }
                   gap: 2px; padding: 4px; margin: 24px 0 30px }
 [role="tab"] { color: #bfccda; padding: 6px 20px; min-height: 38px }
 .steps { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px }
-.steps:has(#qr:not([hidden])) { align-items: start }
+
 article, details, #status { background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
                             padding: clamp(18px, 3vw, 26px); margin-top: 20px }
 article > button, article > a, .actions, details button, .value { margin-top: 16px }
@@ -84,8 +84,36 @@ code, pre { font: 14px/1.6 ui-monospace, Consolas, monospace; white-space: pre-w
          border: 1px solid var(--line); justify-content: space-between; color: var(--sky) }
 .value > :first-child { min-width: 0 }
 .value button { padding: 4px 14px; min-height: 36px; margin: 0; align-self: flex-start; color: var(--text) }
-#qr { display: block; margin: 18px auto 0; border-radius: 14px; width: min(100%, 332px);
-      aspect-ratio: 1; background: white; padding: 8px; image-rendering: pixelated }
+#scanDialog {
+  --side: min(82vw, 70dvh, 800px);
+  width: min(96vw, max(360px, calc(var(--side) + 40px)));
+  max-width: none;
+  max-height: 96dvh;
+  padding: 16px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  text-align: center;
+}
+#scanDialog::backdrop { background: rgb(2 6 12 / 95%) }
+.scan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+#scanDialog p { font-size: 14px; margin: 12px auto 0; max-width: 56ch }
+#qr {
+  display: block;
+  width: min(100%, var(--side));
+  aspect-ratio: 1;
+  margin: 12px auto 0;
+  background: white;
+  color-scheme: light;
+  image-rendering: pixelated;
+}
+@media (max-height: 540px) {
+  #scanDialog { --side: min(86vw, 87dvh); padding: 6px; width: calc(var(--side) + 14px) }
+  #scanDialog p, #scanTitle { display: none }
+  #qr { margin: 0; width: var(--side) }
+  #hideQr { position: fixed; right: 8px; top: 8px }
+}
 #status { font-size: 14px }
 #status h2 { font-size: 18px }
 dl { margin-top: 14px; display: grid; grid-template-columns: max-content auto; gap: 8px 18px }

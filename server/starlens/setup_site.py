@@ -54,6 +54,15 @@ def mount_setup(app, config: Path):
         credential("access.json")
         return Response(pairing_svg(config, origin), media_type="image/svg+xml")
 
+    @api.post("/setup/phone", dependencies=[Depends(post)])
+    def phone_file():
+        phone = credential("access.json")
+        return JSONResponse(
+            {"starlens": 1, "url": origin, "client_id": phone["client_id"],
+             "client_secret": phone["client_secret"]},
+            headers={"Content-Disposition": 'attachment; filename="starlens-phone.json"'},
+        )
+
     @api.post("/setup/credentials", dependencies=[Depends(post)])
     def credentials():
         return remote()

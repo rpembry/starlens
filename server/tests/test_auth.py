@@ -222,14 +222,23 @@ def test_setup_and_remote_boundaries(tmp_path, access, monkeypatch):
         for role in (phone, remote):
             assert c.get("/setup", headers=role).status_code == 401
             assert c.post("/setup/remote", headers=headers | role).status_code == 401
+            assert c.post("/setup/phone", headers=headers | role).status_code == 401
         for path in ("/setup", "/setup/install.py", "/setup.css", "/setup.js"):
             r = c.get(path, headers=owner)
             assert r.status_code == 200
             assert "synthetic-placeholder" not in r.text
             assert r.headers["cache-control"] == "no-store"
-        for route in ("remote", "credentials", "qr", "check"):
+        for route in ("remote", "credentials", "qr", "check", "phone"):
             assert c.post("/setup/" + route, headers=owner).status_code == 403
         assert c.post("/setup/qr", headers=headers | owner).content.startswith(b"<svg")
+        phone_file = c.post("/setup/phone", headers=owner | headers)
+        assert phone_file.headers["cache-control"] == "no-store"
+        assert "starlens-phone.json" in phone_file.headers["content-disposition"]
+        assert phone_file.json() == {
+            "starlens": 1, "url": "https://" + host, "client_id": "access",
+            "client_secret": "synthetic-placeholder",
+        }
+        assert c.post("/setup/phone", headers=owner | headers | {"Origin": "https://other.example"}).status_code == 403
         for route in ("remote", "credentials"):
             r = c.post("/setup/" + route, headers=owner | headers)
             assert r.json()["client_id"] == "mcp"

@@ -10,7 +10,9 @@ The APK has no preset server or credentials. You need an inbox you operate or tr
 
 1. On a computer, open your inbox's **Set up** page and choose **Android → Show pairing code**.
 2. Install the APK on Android 8.0 or newer. Allow camera access. In Starlens, tap **Pair device → Scan code**.
-3. Scan the private QR, check the displayed HTTPS host and tap **Connect**. Confirming also sends anything you queued before pairing.
+3. Keep the white border of the private QR in view and tap the code in the camera preview to focus. Check the displayed HTTPS host and tap **Connect**. Confirming also sends anything you queued before pairing.
+
+**Pair without scanning** on version 1.0.1 or later. Open **Set up** on the phone, then choose **Android → Pair on this phone without scanning → Download phone file**. In Starlens, tap **Pair device → Import pairing file** and select `starlens-phone.json` from Downloads. Verify your inbox address and tap **Connect**. Delete the file from Downloads after pairing. Anyone with a copy can upload to your inbox.
 
 The rear camera opens with the torch on when supported. Tap the subject to focus. Pinch to zoom. Choose **Off** for shiny surfaces or **Flash** for one burst on a still. **Settings** lets you change the starting light. In **Video**, the microphone is off until you turn it on. **Library** only shares selected items. No full-library permission is needed.
 
@@ -57,4 +59,11 @@ cd server
 uv run --frozen --python 3.13 pytest -q tests
 ```
 
-For a device check, pair on a test inbox, capture two stills and a silent clip, then select two images including one over 8 MiB. Verify the queue drains, local bytes match, remote previews render, and deleting one test item leaves the others. Check real LED behavior on the target phone.
+To exercise the pairing dialog and download with synthetic credentials in Chromium, run these optional checks from `server/`.
+
+```sh
+uv run --frozen --with playwright playwright install chromium
+uv run --frozen --with playwright pytest -q tests/test_setup_view.py
+```
+
+For a device check, use a test inbox. Scan the code from a laptop-sized browser window and check the confirmation host in portrait and landscape. Test importing the phone file separately. Capture two stills and a silent clip, then select two images including one over 8 MiB. Verify the queue drains, local bytes match, remote previews render, and deleting one test item leaves the others. Check real LED behavior on the target phone.

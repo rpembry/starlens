@@ -8,7 +8,7 @@ import java.net.URI;
 import java.net.URL;
 import javax.net.ssl.HttpsURLConnection;
 
-/** A private pairing QR is the only place provisioned credentials enter the app. */
+/** Validated upload credentials from a private QR or the matching phone file. */
 final class Endpoint {
     final String origin;
     private final String token, clientId, clientSecret;

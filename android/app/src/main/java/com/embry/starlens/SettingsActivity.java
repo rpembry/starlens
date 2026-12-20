@@ -12,10 +12,16 @@ import android.widget.TextView;
 import android.view.View;
 import android.widget.Toast;
 import org.json.JSONException;
-import org.json.JSONObject;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 
 @SuppressLint("SetTextI18n")
 public final class SettingsActivity extends Screen {
+    private final ActivityResultLauncher<String[]> pairingFile = registerForActivityResult(
+            new ActivityResultContracts.OpenDocument(), uri -> {
+                if (uri != null) startActivity(new Intent(this, PairActivity.class).setData(uri));
+            });
+
     private TextView destination, queue, action, retry;
     private SharedPreferences prefs;
     private final Runnable update = new Runnable() {
@@ -49,6 +55,9 @@ public final class SettingsActivity extends Screen {
         add(destination,5);
         action=button("Scan code",!Inbox.paired(this),v -> startActivity(new Intent(this, PairActivity.class)));
         add(action,14);
+        add(button("Import pairing file", false, v -> pairingFile.launch(
+                new String[]{"application/json", "application/octet-stream", "text/plain"})), 10);
+        note("No camera? On this phone, open Set up in your Starlens site and download the private phone file.");
         queue=label("",15,SKY,true);
         add(queue,14);
         retry=button("Retry now",false,v -> {

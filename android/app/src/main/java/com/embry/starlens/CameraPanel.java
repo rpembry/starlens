@@ -252,9 +252,13 @@ final class CameraPanel extends LinearLayout {
     }
 
     private TextView button(String text) {
-        TextView v = new TextView(getContext()) {
-            @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
-        };
+        TextView v = new TextView(getContext());
+        v.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
         v.setFocusable(true);
         return style(v, text, 14);
     }
