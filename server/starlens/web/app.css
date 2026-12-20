@@ -1,0 +1,218 @@
+:root {
+  color-scheme: dark;
+  --bg: #090f18;
+  --panel: #101a27;
+  --control: #182432;
+  --text: #eff7ff;
+  --muted: #9aacc0;
+  --sky: #a7dcff;
+  --line: #263342;
+  --red: #ffaaa9;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+}
+* { box-sizing: border-box }
+[hidden], .symbols { display: none !important }
+body, h1, h2, p { margin: 0 }
+body:has(dialog[open]) { overflow: hidden }
+a, button { font: inherit; color: inherit; text-decoration: none; cursor: pointer }
+button { border: none; padding: 0; background: none }
+button:disabled { cursor: default; opacity: .38 }
+:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px }
+svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+.wrap { width: min(1320px, 92%); margin: auto }
+.topbar { border-bottom: 1px solid var(--line) }
+.topbar .wrap, .brand, .button, .icon, .heading, .filters, .metadata, .day, #error,
+.reviewHead, .reviewFoot, .confirmActions, .confirmItem, .play { display: flex; align-items: center }
+.topbar .wrap { min-height: 76px; gap: 12px }
+.brand {
+  gap: 9px;
+  margin-right: auto;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -.7px;
+}
+.brand svg { width: 34px; height: 34px; color: var(--sky); stroke-width: 2 }
+button, .button, .icon { transition: color .15s, background .15s }
+.button, .icon { justify-content: center; border-radius: 99px; min-height: 42px; flex-shrink: 0 }
+.button { gap: 8px; background: var(--control); padding: 0 18px; font-size: 14px; font-weight: 600 }
+.button svg { width: 18px; height: 18px }
+.icon { width: 42px; color: var(--muted) }
+.button.primary, .filters [aria-pressed="true"] { color: var(--bg); background: var(--sky) }
+.button.danger { color: #271016; background: var(--red) }
+.remove { color: var(--red) }
+.icon.remove { color: var(--muted) }
+#connection { color: var(--muted); display: flex; align-items: center; gap: 8px; font-size: 13px }
+#connection::before { content: ""; background: #edb877; width: 7px; height: 7px; border-radius: 50% }
+#connection.live::before { background: #78dcc4 }
+#refresh[aria-busy="true"] svg { animation: spin 1s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+
+main { padding: 40px 0 54px }
+.heading { justify-content: space-between; gap: 14px; flex-wrap: wrap }
+h1 { font-size: clamp(30px, 3vw, 38px); letter-spacing: -.045em; line-height: 1.2 }
+#count { color: var(--muted); font-size: 20px; letter-spacing: -.02em; font-weight: 450; vertical-align: 3px }
+.filters { padding: 4px; gap: 2px; border-radius: 99px; background: var(--control) }
+.filters button { font-size: 14px; font-weight: 550; padding: 0 20px; height: 36px; border-radius: 99px; color: #bfccda }
+.day { margin: 34px 0 16px; gap: 16px; font-size: 17px; font-weight: 600; letter-spacing: -.02em }
+.day::after { content: ""; flex-grow: 1; height: 1px; background: var(--line) }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(225px, 100%), 1fr)); gap: 22px 18px }
+article { min-width: 0 }
+.thumbnail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 15px;
+  background: var(--control);
+}
+.thumbnail img { width: 100%; height: 100%; position: absolute; object-fit: cover; transition: transform .25s }
+.fallback { display: grid; justify-items: center; gap: 6px; color: var(--muted); font-size: 13px }
+.play {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  background: #050f1de3;
+  padding: 5px 10px 5px 6px;
+  font-size: 12px;
+  font-weight: 550;
+  border-radius: 16px;
+  gap: 3px;
+}
+.play svg { height: 16px; width: 16px }
+.play.agent { top: 10px; bottom: auto; color: var(--sky) }
+.metadata { margin: 8px -6px 0 2px }
+.metadata > div, .reviewHead > div, .reviewFoot > div { margin-right: auto }
+time, #details { font-size: 15px; font-weight: 550 }
+small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; line-height: 1.35 }
+.soon { color: #f5bf85 }
+#loading, #noMatches { text-align: center; margin: 15svh auto; color: var(--muted) }
+#error { gap: 14px; justify-content: space-between; margin-top: 28px; color: #ffd8a9; font-size: 15px }
+.empty { text-align: center; max-width: 400px; margin: 12svh auto 0 }
+.empty svg { color: var(--sky); height: 64px; width: 64px; margin-bottom: 20px }
+.empty h2 { font-size: 26px; letter-spacing: -.03em }
+.empty p, #confirm p { line-height: 1.6; margin: 10px 0 24px; color: var(--muted) }
+.empty a { display: inline-flex; min-height: 48px }
+
+dialog {
+  margin: auto;
+  border: 1px solid var(--line);
+  padding: 0;
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 20px;
+  box-shadow: 0 24px 100px #0006;
+}
+dialog::backdrop { background: #010712cf }
+#viewer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(96vw, 1280px);
+  max-width: none;
+  height: 94dvh;
+  max-height: none;
+  overflow: hidden;
+}
+.reviewHead, .reviewFoot { padding: 16px 20px; gap: 10px }
+.reviewHead h2 { font-size: 18px; letter-spacing: -.02em }
+#position { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px }
+#dismiss { background: var(--control); color: var(--text) }
+#stage {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  background: #01050b;
+  color: var(--muted);
+}
+#stage > * { margin: auto }
+#stage img, #stage video { height: 100%; width: 100%; object-fit: contain; min-width: 0; min-height: 0 }
+#stage img { cursor: zoom-in }
+#stage.zoom img { cursor: zoom-out; width: auto; height: auto }
+#stage p { padding: 24px; text-align: center }
+#confirm { width: min(430px, 92vw); max-width: none; padding: 24px }
+#confirm h2 { font-size: 22px; letter-spacing: -.03em }
+.confirmItem { gap: 14px }
+#confirmPreview { width: 66px; height: 66px; object-fit: cover; border-radius: 10px }
+#confirm p { font-size: 15px; margin-top: 20px }
+#confirm #deleteError { color: var(--red) }
+.confirmActions { justify-content: end; gap: 12px }
+#message:not(:empty) {
+  position: fixed;
+  z-index: 3;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 22px;
+  width: max-content;
+  max-width: 90vw;
+  border-radius: 18px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 550;
+  box-shadow: 0 8px 32px #0005;
+}
+@media (hover: hover) {
+  .icon:not(:disabled):hover, .button:hover, .filters [aria-pressed="false"]:hover { background: #263748; color: var(--text) }
+  .button.primary:hover { background: #cceaff; color: var(--bg) }
+  .button.danger:hover { background: #ffbfbd; color: var(--bg) }
+  .remove:hover { color: var(--red) !important; background: #3e2530 !important }
+  .thumbnail:hover img { transform: scale(1.03) }
+}
+@media (max-width: 740px) {
+  .topbar .wrap { min-height: 66px; gap: 6px }
+  .topbar .button { padding: 0 14px }
+  .brand { font-size: 20px; gap: 7px }
+  .brand svg { width: 30px; height: 30px }
+  main { padding-top: 26px }
+  .filters button { padding: 0 14px; height: 38px }
+  .day { margin: 24px 0 12px; font-size: 16px }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px }
+  .metadata { margin: 6px -4px 0 0 }
+  .metadata .icon { width: 36px }
+  .metadata svg { width: 18px }
+  time { font-size: 14px }
+  small { font-size: 12px }
+  #viewer[open] { border: 0; border-radius: 0; width: 100vw; height: 100dvh }
+  .reviewHead, .reviewFoot { gap: 4px; padding: 10px 12px }
+  .reviewHead h2 { font-size: 16px }
+  .reviewHead .icon { width: 38px }
+  #position { font-size: 12px }
+  .reviewFoot { flex-wrap: wrap; gap: 12px }
+  .reviewFoot > div { width: 100% }
+  .reviewFoot .button { flex: 1 0 auto; padding: 0 10px }
+}
+@media (max-width: 500px) {
+  .filters { width: 100% }
+  .filters button { flex: 1 }
+  #connection { font-size: 0; gap: 0 }
+  .thumbnail { border-radius: 11px }
+}
+@media (max-width: 365px) {
+  .metadata .icon { width: 32px }
+  .reviewHead { flex-wrap: wrap }
+  .reviewHead > div { width: 100% }
+  #dismiss { margin-left: auto }
+}
+@media (max-height: 500px) {
+  .reviewHead, .reviewFoot { flex-wrap: nowrap; padding: 5px 12px }
+  .reviewFoot > div { width: auto }
+  .reviewFoot .button { flex-grow: 0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important }
+}

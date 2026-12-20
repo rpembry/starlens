@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090f18">
+  <meta name="referrer" content="no-referrer">
+  <title>Set up · Starlens</title>
+  <link rel="stylesheet" href="/setup.css">
+  <script defer src="/setup.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="lens" viewBox="0 0 32 32">
+      <path d="M18 3.4A13 13 0 1 0 27.7 13"/>
+      <path fill="currentColor" stroke="none" d="M15 6C16.6 13.8 17.2 14.4 25 16C17.2 17.6 16.6 18.2 15 26C13.4 18.2 12.8 17.6 5 16C12.8 14.4 13.4 13.8 15 6ZM25 1Q25.6 5.4 30 6Q25.6 6.6 25 11Q24.4 6.6 20 6Q24.4 5.4 25 1Z"/>
+    </symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 2v3"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16H3V5q0-2 2-2h11v1"/></symbol>
+  </svg>
+  <header>
+    <div class="bar">
+      <a class="brand" href="/"><svg aria-hidden="true"><use href="#lens"/></svg>Starlens</a>
+      <a class="button" href="/"><svg aria-hidden="true"><use href="#back"/></svg>Gallery</a>
+    </div>
+  </header>
+  <main>
+    <div class="heading">
+      <h1>Set up Starlens</h1>
+      <button id="check" aria-controls="status">Check setup</button>
+    </div>
+    <noscript>Turn on JavaScript to set up your phone and agents.</noscript>
+    <section id="status" aria-live="polite" hidden>
+      <h2>Connection checks</h2>
+      <p>The server checks the upload and remote MCP credentials and looks for the local MCP command. Test each device separately.</p>
+      <dl>
+        <dt>Android</dt><dd id="phoneStatus"></dd>
+        <dt>Local agent</dt><dd id="localStatus"></dd>
+        <dt>Remote agent</dt><dd id="remoteStatus"></dd>
+      </dl>
+    </section>
+    <div role="tablist" aria-label="Choose a device or agent">
+      <button id="phoneTab" role="tab" aria-controls="phone" aria-selected="true">Android</button>
+      <button id="localTab" role="tab" aria-controls="local" aria-selected="false" tabindex="-1">Local agent</button>
+      <button id="remoteTab" role="tab" aria-controls="remote" aria-selected="false" tabindex="-1">Remote agent</button>
+    </div>
+    <section id="phone" role="tabpanel" aria-labelledby="phoneTab">
+      <h2>Connect your phone</h2>
+      <p>Pair once to send photos and videos automatically. Only media you capture or select in Starlens is shared.</p>
+      <div class="steps">
+        <article>
+          <h3><span>1</span>Install the app</h3>
+          <p>On your Android phone, download the latest release from GitHub. Open <strong>Starlens.apk</strong> to install it.</p>
+          <a class="button primary" href="https://github.com/rpembry/starlens/releases/latest/download/Starlens.apk" rel="noreferrer">
+            <svg aria-hidden="true"><use href="#download"/></svg>Download APK
+          </a>
+        </article>
+        <article>
+          <h3><span>2</span>Scan the private code</h3>
+          <p>Open this page on another screen. In Starlens, tap <strong>Pair device → Scan code</strong>. Check the server name before confirming uploads.</p>
+          <button id="qrButton" aria-expanded="false" aria-controls="qr">
+            <svg aria-hidden="true"><use href="#lock"/></svg><span>Show pairing code</span>
+          </button>
+          <img id="qr" hidden alt="Private upload-only pairing code for the Android app">
+          <small>Anyone with this code can upload to your inbox. Keep it private.</small>
+        </article>
+      </div>
+    </section>
+    <section id="local" role="tabpanel" aria-labelledby="localTab" hidden>
+      <h2>Connect an agent on the inbox host</h2>
+      <p>Use the local MCP server when the agent can access the inbox files directly. No upload credentials are needed.</p>
+      <article>
+        <h3><span>1</span>Download the Codex installer</h3>
+        <p>You’ll need Python 3, the Codex CLI and the Starlens server on this computer.</p>
+        <a class="button primary" href="/setup/install.py" download="starlens-install.py">
+          <svg aria-hidden="true"><use href="#download"/></svg>Download installer
+        </a>
+        <h3><span>2</span>Run it on the inbox host</h3>
+        <p>In the download folder, run this command. Then open a new Codex thread and ask for recent Starlens photos.</p>
+        <div class="value"><code id="localCommand">python3 starlens-install.py</code><button data-copy="localCommand" aria-label="Copy local install command">Copy</button></div>
+      </article>
+      <details>
+        <summary>Use another MCP client</summary>
+        <p>If the local server is installed, skip the Codex installer and add this entry to your client’s MCP configuration. Replace <code>~</code> with the full path to your home folder if needed.</p>
+        <div class="value"><pre id="localConfig">{
+  "mcpServers": {
+    "starlens": {
+      "command": "~/.local/bin/starlens-mcp"
+    }
+  }
+}</pre><button data-copy="localConfig" aria-label="Copy local MCP configuration">Copy</button></div>
+      </details>
+    </section>
+    <section id="remote" role="tabpanel" aria-labelledby="remoteTab" hidden>
+      <h2>Connect an agent on another computer</h2>
+      <p>The remote MCP credential lets a trusted agent read and share media. It cannot delete items.</p>
+      <div class="value"><code id="endpoint"></code><button data-copy="endpoint" aria-label="Copy MCP endpoint">Copy</button></div>
+      <article>
+        <h3><span>1</span>Download both files for Codex</h3>
+        <div class="actions">
+          <a class="button primary" href="/setup/install.py" download="starlens-install.py">
+            <svg aria-hidden="true"><use href="#download"/></svg>Download installer
+          </a>
+          <button id="remoteFile"><svg aria-hidden="true"><use href="#lock"/></svg>Download credentials</button>
+        </div>
+        <h3><span>2</span>Run the installer on the agent’s computer</h3>
+        <p>You’ll need Python 3 and the Codex CLI. Keep both files in the same folder, open a terminal there and run the command.</p>
+        <div class="value"><code id="remoteCommand">python3 starlens-install.py --remote starlens-remote.json</code><button data-copy="remoteCommand" aria-label="Copy remote install command">Copy</button></div>
+        <p><strong>Remove the downloaded starlens-remote.json after installation.</strong> It contains private credentials. Open a new Codex thread and ask for your latest Starlens photo.</p>
+      </article>
+      <details id="manual">
+        <summary>Configure another client with Cloudflare Service Auth</summary>
+        <p>Use the MCP endpoint above with a client that supports HTTP and both custom headers. Keep these values out of chats and shared files.</p>
+        <button id="credentials" aria-expanded="false" aria-controls="values">
+          <svg aria-hidden="true"><use href="#lock"/></svg><span>Reveal credentials</span>
+        </button>
+        <div id="values" hidden>
+          <p id="expires"></p>
+          <h4>CF-Access-Client-Id</h4>
+          <div class="value"><code id="clientId"></code><button data-copy="clientId" aria-label="Copy client ID">Copy</button></div>
+          <h4>CF-Access-Client-Secret</h4>
+          <div class="value"><code id="clientSecret"></code><button data-copy="clientSecret" aria-label="Copy client secret">Copy</button></div>
+          <button id="remoteConfig"><svg aria-hidden="true"><use href="#copy"/></svg>Copy MCP configuration</button>
+        </div>
+      </details>
+    </section>
+    <div id="message" role="status"></div>
+  </main>
+</body>
+</html>

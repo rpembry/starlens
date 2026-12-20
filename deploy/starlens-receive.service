@@ -1,0 +1,20 @@
+[Unit]
+Description=Starlens receive
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/.local/opt/starlens/current
+ExecStart=%h/.local/opt/starlens/current/.venv/bin/python -m starlens.receive --config %h/.config/starlens --data %h/.local/share/starlens
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/share/starlens
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=default.target

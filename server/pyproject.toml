@@ -1,0 +1,23 @@
+[project]
+name = "starlens"
+version = "1.0.0"
+description = "Temporary phone camera inbox and MCP tools"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.120,<1",
+    "mcp>=1.20,<2",
+    "pillow>=12",
+    "pillow-heif>=1",
+    "pyjwt[crypto]>=2.10,<3",
+    "qrcode>=8",
+    "uvicorn>=0.38,<1",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pytest>=8",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

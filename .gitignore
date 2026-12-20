@@ -26,3 +26,6 @@
 .venv/
 build/
 __pycache__/
+!server/starlens/web/*.css
+!server/starlens/web/*.html
+!server/starlens/web/*.js
