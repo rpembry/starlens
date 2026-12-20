@@ -192,15 +192,19 @@ def test_stale_files_and_path_safety(client, tmp_path):
     assert outside.is_dir()
 
 
-@pytest.mark.parametrize("remote", [False, True])
-def test_real_mcp_stdio(client, headers, tmp_path, jpeg, remote):
-    key = str(uuid4())
+def stdio_params(tmp_path, remote):
     args = ["-m", "starlens.mcp_server", "--data", str(tmp_path)]
     if remote:
         args.append("--remote")
-    params = StdioServerParameters(
+    return StdioServerParameters(
         command=sys.executable, args=args, cwd=Path(__file__).resolve().parents[1]
     )
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_real_mcp_stdio(client, headers, tmp_path, jpeg, remote):
+    key = str(uuid4())
+    params = stdio_params(tmp_path, remote)
 
     async def exercise():
         async with stdio_client(params) as streams, ClientSession(*streams) as session:
@@ -211,13 +215,14 @@ def test_real_mcp_stdio(client, headers, tmp_path, jpeg, remote):
                 "starlens_get",
                 "starlens_preview",
                 "starlens_read",
+                "starlens_mark_viewed",
+                "starlens_notifications",
                 "starlens_share",
                 "starlens_printer_peek",
             }
-            assert [t.name for t in tools if not t.annotations.readOnlyHint] == [
-                "starlens_share",
-                "starlens_printer_peek",
-            ]
+            assert {t.name for t in tools if t.annotations.readOnlyHint} == {
+                "starlens_list", "starlens_get",
+            }
             start = (await session.call_tool("starlens_list", {})).structuredContent
             assert start["count"] == 0
             pending = asyncio.create_task(
@@ -317,6 +322,100 @@ def test_real_mcp_stdio(client, headers, tmp_path, jpeg, remote):
                 await session.call_tool("starlens_list", {})
             ).structuredContent
             assert [x["source"] for x in all_shares["items"]] == ["agent", "phone"]
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_conversation_receipts_stdio(client, headers, tmp_path, jpeg, remote):
+    """Two conversations share a connection, while views and notices stay separate."""
+    params = stdio_params(tmp_path, remote)
+    a = {"sessionId": str(uuid4())}
+    b = {"threadId": str(uuid4())}
+
+    def upload(data, mime="image/jpeg"):
+        key = str(uuid4())
+        result = client.put(
+            f"/v1/media/{key}", headers=headers | {"Content-Type": mime}, content=data
+        )
+        assert result.status_code == 200
+        return key
+
+    async def exercise():
+        async with stdio_client(params) as streams, ClientSession(*streams) as session:
+            await session.initialize()
+
+            async def call(tool, meta=a, **args):
+                result = await session.call_tool("starlens_" + tool, args, meta=meta)
+                assert not result.isError
+                if remote:
+                    assert str(tmp_path) not in result.model_dump_json()
+                return result.structuredContent or result.content
+
+            async def counts(meta=a, **args):
+                notice = await call("notifications", meta, **args)
+                assert set(notice) == {"photos", "videos", "checked_at"}
+                return notice["photos"], notice["videos"]
+
+            pending = asyncio.create_task(counts(wait_seconds=5))
+            await asyncio.sleep(0.1)
+            photo = upload(jpeg)
+            assert await pending == (1, 0)
+            assert await counts() == (0, 0)
+            assert await counts(b) == (1, 0)
+
+            # Calls lacking identity retain metadata-only compatibility. They
+            # cannot use a global read state or override a different session.
+            assert (await call("list", None))["unread_count"] is None
+            assert "unread" not in await call("get", None, id=photo)
+            for tool, args in (
+                ("starlens_list", {"unread_only": True}),
+                ("starlens_mark_viewed", {"ids": [photo]}),
+                ("starlens_notifications", {}),
+            ):
+                assert (await session.call_tool(tool, args)).isError
+            assert (await session.call_tool(
+                "starlens_list", {"conversation_id": b["threadId"]}, meta=a
+            )).isError
+            await call("preview", None, id=photo)
+            assert (await call("get", id=photo))["unread"]
+            assert (await call("list", unread_only=True))["unread_count"] == 1
+            await call("preview", id=photo)
+            assert not (await call("get", id=photo))["unread"]
+            assert (await call("list", unread_only=True))["total"] == 0
+            assert (await call("get", b, id=photo))["unread"]
+            assert (await call("get", None, conversation_id=b["threadId"], id=photo))["unread"]
+
+            broken = upload(b"malformed photo")
+            video = upload(b"synthetic clip", "video/mp4")
+            failed = await session.call_tool("starlens_preview", {"id": broken}, meta=a)
+            assert failed.isError and str(tmp_path) not in failed.model_dump_json()
+            assert (await call("get", id=broken))["unread"]
+            assert await counts() == (1, 1)
+            assert await counts() == (0, 0)
+            first = await call("list", unread_only=True, limit=1)
+            assert first["total"] == first["unread_count"] == 2
+            assert first["count"] == first["next_offset"] == 1
+            second = await call("list", unread_only=True, limit=1, offset=1)
+            assert second["next_offset"] is None
+            assert [x["id"] for x in first["items"] + second["items"]] == [video, broken]
+            assert (await call("list", ids=[photo, video]))["unread_count"] == 1
+
+            await call("read", b, id=photo, length=1)
+            assert (await call("get", b, id=photo))["unread"]
+            await call("read", b, id=photo)
+            assert not (await call("get", b, id=photo))["unread"]
+            assert await call("mark_viewed", ids=[video, video]) == {"marked": 1}
+            assert await call("mark_viewed", ids=[video]) == {"marked": 0}
+            assert (await call("get", b, id=video))["unread"]
+            assert await counts(b) == (1, 1)
+
+            shared = await call("share", base64_data=base64.b64encode(jpeg).decode())
+            assert shared["source"] == "agent" and not shared["unread"]
+            assert (await call("get", b, id=shared["id"]))["unread"]
+            assert await counts() == (0, 0)
+            assert await counts(b) == (1, 0)
+            assert await counts(b) == (0, 0)
 
     asyncio.run(exercise())
 

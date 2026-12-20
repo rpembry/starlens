@@ -26,9 +26,20 @@ cat > "$HOME/.local/bin/starlens-mcp" <<'LAUNCH'
 set -eu
 umask 077
 cd "$HOME/.local/opt/starlens/current"
+if [ -f "$HOME/.config/starlens/codex-wake" ] && [ "$#" -eq 0 ]; then
+    set -- --codex-wake
+fi
 exec .venv/bin/python -m starlens.mcp_server --data "$HOME/.local/share/starlens" "$@"
 LAUNCH
 chmod 700 "$HOME/.local/bin/starlens-mcp"
+cat > "$HOME/.local/bin/starlens-notify" <<'LAUNCH'
+#!/bin/sh
+set -eu
+umask 077
+cd "$HOME/.local/opt/starlens/current"
+exec .venv/bin/python -E -s -S -m starlens.notify --data "$HOME/.local/share/starlens"
+LAUNCH
+chmod 700 "$HOME/.local/bin/starlens-notify"
 set -- starlens-receive.service
 if [ -s "$cfg/setup.json" ]; then set -- "$@" starlens-remote.service; fi
 for unit in "$@"; do install -m 644 "$root/deploy/$unit" "$units/$unit"; done

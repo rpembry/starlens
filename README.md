@@ -20,11 +20,16 @@ The header shows whether the phone has sent everything. A capture made offline w
 
 ## Share a turn
 
-An agent might say “Open Starlens and take one photo of the nozzle from the side.” It can wait briefly for new shares, filter by the request time and group nearby shots by batch. There is one shared inbox per deployment. With several active conversations, tell the agent which subject or batch to use. The app does not send messages to a chat.
+An agent might say “Open Starlens and take one photo of the nozzle from the side.” With [Codex notifications](docs/hosting.md#codex-notifications) enabled, it gets a count of new photos and clips when you send a prompt or the agent finishes a tool call. Each conversation sees its own unread items. A notice, listing or metadata lookup leaves them unread.
+
+On a configured local Codex host, an agent explicitly asking for a new photo can call `starlens_request_photo(action="request")`. The first new phone photo can then wake that conversation once within ten minutes. The follow-up uses model tokens. You can ask the agent to cancel. There is one shared inbox, so only one conversation can reserve the next photo at a time. The app cannot tell which subject a photo shows.
 
 | MCP tool | Use |
 | --- | --- |
-| `starlens_list` | Find recent items by `since`, `batch` or `ids`. Optional `wait_seconds` up to 50. |
+| `starlens_list` | Filter by `unread_only`, `since`, `batch` or `ids`. Optional `wait_seconds` up to 50. |
+| `starlens_notifications` | Receive counts of previously unannounced unread photos and videos. Can wait up to 50 seconds. |
+| `starlens_mark_viewed` | Acknowledge the `ids` of originals actually opened from a local path or assembled from chunks. |
+| `starlens_request_photo` | Request, check or cancel a single local Codex follow-up when enabled. |
 | `starlens_get` | Get a single item's metadata and its absolute path on the host. |
 | `starlens_preview` | Return a scaled, correctly oriented JPEG or a video frame at `seconds`. |
 | `starlens_read` | Read a chunk of original bytes for clients without filesystem access. |
@@ -32,6 +37,8 @@ An agent might say “Open Starlens and take one photo of the nozzle from the si
 | `starlens_printer_peek` | Ask the optional printer adapter for one still or a 1–30 second clip. |
 
 Local agents can open originals in place. Remote agents get previews and bounded reads without host paths. The browser gallery supports filtering, zoom, playback, download and confirmed deletion. Agents have no delete tool.
+
+Codex supplies the conversation ID. Other MCP clients should pass a stable, opaque `conversation_id` with each call. A successful preview, a full single-call read or sending an item marks it viewed for that conversation. Starlens cannot see what other programs do with a local path. After viewing an original outside MCP, call `starlens_mark_viewed`. The conversation markers expire with the item. They organize a shared inbox and do not restrict who can access a share.
 
 ## Privacy and retention
 

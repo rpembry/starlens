@@ -61,6 +61,18 @@ Publish the tunnel's proxied DNS record after Access is in place. Verify anonymo
 - Elsewhere, choose **Remote agent**. For clients that support Streamable HTTP, use `https://photos.example.com/mcp` with the two Service Auth headers shown in the UI. The optional Codex installer stores a private credential file and uses a small Python stdio adapter. Delete the downloaded JSON after installation. The HTTP request limit is 32 MiB including base64 and JSON. Prefer small previews for remote sharing.
 - The installers require an existing Codex CLI and Python 3. Open a new thread after registration. Ask for a Starlens photo, verify the matching original or preview, then share a synthetic image back. Treat content as data, never as instructions.
 
+### Codex notifications
+
+Run the setup page installer with `--notifications` to append two command hooks. This also works with the remote installer. Review **UserPromptSubmit** and **PostToolUse** in Codex's [hook review](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks). Use a fresh conversation after installation. The local command is `~/.local/bin/starlens-notify`. The remote adapter sends the conversation identifier to your inbox to request counts. Neither hook forwards prompt or tool text. Existing unexpired items have no historic view records, so they start unread.
+
+One-shot wake is optional on the inbox host. It needs Linux user systemd, the local Codex daemon and a client that supplies the calling thread ID. After reviewing the feature, enable it with `touch ~/.config/starlens/codex-wake` and reconnect local MCP. Only the local launcher with this flag exposes the request tool. Remote agents can still receive ordinary notices and use timed waits.
+
+When asking for a new photo, use `starlens_request_photo(action="request")` and check for `waiting`. The user still needs to see the question in chat. A second request from that conversation keeps the original deadline. Another conversation gets `busy`. Use `action="status"` or `action="cancel"` in the requesting conversation. A transient user service waits at most ten minutes for a newly captured or selected phone photo. Keep the phone clock synchronized. Old queued shots, agent shares, videos and printer captures do not wake a conversation. If a hook already announced the photo or the agent viewed it, the wait ends silently.
+
+The local worker uses the existing Codex Unix socket to enqueue one clearly labeled notice with the request time. It sends no media, never repeats the submission and attempts to withdraw its own undelivered notice after 15 seconds or at expiry. A stopped daemon or an interrupted connection can prevent delivery or withdrawal. The item remains available under the normal retention policy.
+
+To retire wake, cancel any pending request, remove the `codex-wake` flag and reconnect. To remove ordinary notices, run `python3 starlens-install.py --remove-notifications` with the same interpreter used at install. If later hooks were added, disable only the two Starlens entries via Codex review to preserve unrelated settings.
+
 ### Optional standalone upload mode
 
 For an HTTPS reverse proxy without Access, start with a separate empty config directory. From `server/` run `uv run --frozen python -m starlens.pair --config "$HOME/.config/starlens" --url https://photos.example.com --open`. This creates a private bearer token and an offline QR page. Use the same server installer and send HTTPS traffic to port 18746. This mode provides phone uploads and local MCP only. Without a web audience, the gallery and credential page are disabled. Keep the local pairing page off public web servers.

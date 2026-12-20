@@ -84,8 +84,10 @@
           <svg aria-hidden="true"><use href="#download"/></svg>Download installer
         </a>
         <h3><span>2</span>Run it on the inbox host</h3>
-        <p>In the download folder, run this command. Then open a new Codex thread and ask for recent Starlens photos.</p>
-        <div class="value"><code id="localCommand">python3 starlens-install.py</code><button data-copy="localCommand" aria-label="Copy local install command">Copy</button></div>
+        <p>Run this in the download folder. Keep <code>--notifications</code> for new photo and video counts or omit it to connect without notices.</p>
+        <div class="value"><code id="localCommand">python3 starlens-install.py --notifications</code><button data-copy="localCommand" aria-label="Copy local install command">Copy</button></div>
+        <h3><span>3</span>Review notices</h3>
+        <p>In Codex, review the two <strong>starlens-notify</strong> hooks under <strong>UserPromptSubmit</strong> and <strong>PostToolUse</strong>. Open a new conversation. Each conversation keeps its own unread list.</p>
       </article>
       <details>
         <summary>Use another MCP client</summary>
@@ -113,7 +115,8 @@
         </div>
         <h3><span>2</span>Run the installer on the agent’s computer</h3>
         <p>You’ll need Python 3 and the Codex CLI. Keep both files in the same folder, open a terminal there and run the command.</p>
-        <div class="value"><code id="remoteCommand">python3 starlens-install.py --remote starlens-remote.json</code><button data-copy="remoteCommand" aria-label="Copy remote install command">Copy</button></div>
+        <div class="value"><code id="remoteCommand">python3 starlens-install.py --remote starlens-remote.json --notifications</code><button data-copy="remoteCommand" aria-label="Copy remote install command">Copy</button></div>
+        <p>For new photo counts, review the two <strong>adapter.py --notify</strong> hooks in Codex. They send a conversation ID to this inbox at prompts and after tool calls. Omit <code>--notifications</code> to skip this.</p>
         <p><strong>Remove the downloaded starlens-remote.json after installation.</strong> It contains private credentials. Open a new Codex thread and ask for your latest Starlens photo.</p>
       </article>
       <details id="manual">
