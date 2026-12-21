@@ -5,8 +5,10 @@ import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.hardware.camera2.CameraCharacteristics;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
@@ -22,6 +24,10 @@ import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.CameraState;
 import androidx.camera.core.FocusMeteringAction;
+import androidx.camera.core.FocusMeteringResult;
+import androidx.camera.camera2.interop.Camera2CameraInfo;
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop;
+import androidx.annotation.OptIn;
 import androidx.camera.core.ImageCapture;
 import androidx.camera.core.ImageCaptureException;
 import androidx.camera.core.MeteringPoint;
@@ -62,6 +68,17 @@ public final class MainActivity extends ComponentActivity {
     private boolean resumed, starting, ready, video, sound, saving, returning;
     private String light = "torch", defaultLight;
     private ListenableFuture<Void> torchChange;
+    private ListenableFuture<FocusMeteringResult> focusRequest;
+    private boolean delay, counting;
+    private long manualFocusUntil;
+    private ReplyPanel replies;
+
+    private final Runnable delayedPhoto = () -> {
+        if (!counting) return;
+        counting = false;
+        render();
+        if (resumed && ready && !video && !saving && still != null) capture();
+    };
 
     private final ActivityResultLauncher<String> cameraPermission =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -84,7 +101,7 @@ public final class MainActivity extends ComponentActivity {
 
     private final Runnable pollQueue = new Runnable() {
         @Override public void run() {
-            ui.queueStatus(Inbox.status(MainActivity.this), Inbox.paired(MainActivity.this));
+            replies.refresh();
             ui.postDelayed(this, 1000);
         }
     };
@@ -95,8 +112,20 @@ public final class MainActivity extends ComponentActivity {
         main = ContextCompat.getMainExecutor(this);
         ui = new CameraPanel(this);
         setContentView(ui);
-        ui.status.setOnClickListener(v -> openSettings());
+        delay = Inbox.prefs(this).getBoolean("delay", false);
+        replies = new ReplyPanel(this, ui);
+        ui.status.setOnClickListener(v -> {
+            if (Inbox.paired(this)) replies.open();
+            else openSettings();
+        });
+        ui.replies.setOnClickListener(v -> replies.open());
         ui.settings.setOnClickListener(v -> openSettings());
+        ui.delay.setOnClickListener(v -> {
+            delay = !delay;
+            Inbox.prefs(this).edit().putBoolean("delay", delay).apply();
+            render();
+            ui.showHint(delay ? "One-second timer on" : "Timer off");
+        });
         ui.library.setOnClickListener(v -> chooseMedia());
         ui.photo.setOnClickListener(v -> switchMode(false));
         ui.video.setOnClickListener(v -> switchMode(true));
@@ -151,12 +180,22 @@ public final class MainActivity extends ComponentActivity {
 
     @Override protected void onPause() {
         resumed = false;
+        cancelDelay();
+        focusRequest = null;
+        ui.clearFocusIndicator();
+        manualFocusUntil = 0;
+        replies.pause();
         orientation.disable();
         ui.removeCallbacks(pollQueue);
         if (recording != null) stopVideo();
         torchChange = null;
         if (hasLight() && ready) camera.getCameraControl().enableTorch(false);
         super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        replies.close();
+        super.onDestroy();
     }
 
     private void openSettings() {
@@ -226,6 +265,9 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void bind() throws Exception {
+        focusRequest = null;
+        ui.clearFocusIndicator();
+        manualFocusUntil = 0;
         if (camera != null) camera.getCameraInfo().getCameraState().removeObservers(this);
         camera = null;
         torchChange = null;
@@ -255,6 +297,7 @@ public final class MainActivity extends ComponentActivity {
                 ui.cameraState(null, null);
                 applyLight();
             } else {
+                cancelDelay();
                 if (state.getError() != null || state.getType() == CameraState.Type.PENDING_OPEN) {
                     ui.cameraState("Camera unavailable. Check other apps and camera access.", "Retry");
                 }
@@ -301,7 +344,56 @@ public final class MainActivity extends ComponentActivity {
 
     private void render() {
         ui.update(video, sound, activeLight(), ready && hasLight(), ready,
-                saving, recording != null);
+                saving || counting, recording != null);
+        ui.delayState(delay, counting);
+    }
+
+    @OptIn(markerClass = ExperimentalCamera2Interop.class)
+    private boolean supportsFocus(MeteringPoint point) {
+        FocusMeteringAction af = new FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF).build();
+        if (!camera.getCameraInfo().isFocusMeteringSupported(af)) return false;
+        // Fixed-focus lenses may accept metering points without running an AF scan.
+        int[] modes = Camera2CameraInfo.from(camera.getCameraInfo())
+                .getCameraCharacteristic(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+        if (modes != null) for (int mode : modes) {
+            if (mode == CameraCharacteristics.CONTROL_AF_MODE_AUTO
+                    || mode == CameraCharacteristics.CONTROL_AF_MODE_MACRO) return true;
+        }
+        return false;
+    }
+
+    private void focusAt(float x, float y, boolean manual) {
+        if (!ready || camera == null) return;
+        MeteringPoint point = ui.preview.getMeteringPointFactory().createPoint(x, y);
+        try {
+            if (!supportsFocus(point)) {
+                if (manual) ui.showHint("Tap focus unavailable on this lens");
+                return;
+            }
+            if (manual) manualFocusUntil = SystemClock.elapsedRealtime() + 4000;
+            FocusMeteringAction action = new FocusMeteringAction.Builder(point)
+                    .setAutoCancelDuration(4, TimeUnit.SECONDS).build();
+            ui.focus(x, y, 0xFFA7DCFF, 4000);
+            if (manual) ui.showHint("Focusing…");
+            ListenableFuture<FocusMeteringResult> task = camera.getCameraControl().startFocusAndMetering(action);
+            focusRequest = task;
+            task.addListener(() -> {
+                if (!resumed || !ready || focusRequest != task) return;
+                boolean focused;
+                try {
+                    focused = task.get().isFocusSuccessful();
+                } catch (Exception unavailable) {
+                    focused = false;
+                }
+                ui.focus(x, y, focused ? 0xFF86E7B9 : 0xFFFFD497, 1500);
+                if (!focused) manualFocusUntil = 0;
+                if (!saving && !counting) ui.showHint(focused ? "Focused" : "Focus not confirmed · tap to retry");
+            }, main);
+        } catch (RuntimeException unavailable) {
+            manualFocusUntil = 0;
+            ui.clearFocusIndicator();
+            if (manual) ui.showHint("Tap focus unavailable");
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -309,19 +401,15 @@ public final class MainActivity extends ComponentActivity {
         GestureDetector tap = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) {
-                if (!ready) return false;
-                MeteringPoint point = ui.preview.getMeteringPointFactory().createPoint(e.getX(), e.getY());
-                FocusMeteringAction action = new FocusMeteringAction.Builder(point)
-                        .setAutoCancelDuration(4, TimeUnit.SECONDS).build();
-                camera.getCameraControl().startFocusAndMetering(action);
-                ui.focus(e.getX(), e.getY());
+                if (!ready || saving || counting) return false;
+                focusAt(e.getX(), e.getY(), true);
                 return true;
             }
         });
         ScaleGestureDetector pinch = new ScaleGestureDetector(this,
                 new ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     @Override public boolean onScale(ScaleGestureDetector detector) {
-                        if (!ready) return false;
+                        if (!ready || saving || counting) return false;
                         ZoomState zoom = camera.getCameraInfo().getZoomState().getValue();
                         if (zoom == null) return false;
                         float ratio = zoom.getZoomRatio() * detector.getScaleFactor();
@@ -339,12 +427,40 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void shutter() {
+        if (counting) {
+            cancelDelay();
+            ui.showHint("Timer cancelled");
+            return;
+        }
         if (saving) return;
         if (recording != null) {
             stopVideo();
             return;
         }
-        if (!ready) return;
+        if (!ready || !resumed) return;
+        if (delay && !video) {
+            counting = true;
+            render();
+            if (SystemClock.elapsedRealtime() >= manualFocusUntil)
+                focusAt(ui.preview.getWidth() / 2f, ui.preview.getHeight() / 2f, false);
+            ui.showHint("Hold steady · tap shutter to cancel");
+            ui.postDelayed(delayedPhoto, 1000);
+        } else capture();
+    }
+
+    private void cancelDelay() {
+        if (!counting) return;
+        ui.removeCallbacks(delayedPhoto);
+        if (manualFocusUntil == 0 && focusRequest != null && camera != null) {
+            focusRequest = null;
+            camera.getCameraControl().cancelFocusAndMetering();
+            ui.clearFocusIndicator();
+        }
+        counting = false;
+        render();
+    }
+
+    private void capture() {
         File file;
         try {
             file = Inbox.newCapture(this, video);

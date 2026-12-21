@@ -15,6 +15,7 @@ public final class CleanupWorker extends Worker {
     @Override public Result doWork() {
         Context c = getApplicationContext();
         long now = System.currentTimeMillis();
+        ReceiptStore.prune(c, now);
         Set<String> names = new HashSet<>();
         for (String id : Inbox.ids(c)) {
             try {
@@ -22,7 +23,7 @@ public final class CleanupWorker extends Worker {
                 String name = item.getString("name");
                 names.add(name);
                 if (now >= item.getLong("time") + item.getInt("days") * Inbox.DAY)
-                    Inbox.forget(c, id, new File(Inbox.dir(c), name), false);
+                    Inbox.forget(c, id, new File(Inbox.dir(c), name));
             } catch (JSONException ignored) { /* The upload may have just completed. */ }
         }
         File[] files = Inbox.dir(c).listFiles();

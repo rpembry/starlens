@@ -68,7 +68,8 @@ public final class Inbox {
         batchTime = now;
         try {
             JSONObject item = new JSONObject().put("name", file.getName()).put("type", mime)
-                    .put("batch", batch).put("time", now).put("days", days(c));
+                    .put("batch", batch).put("time", now).put("days", days(c))
+                    .put("token", ReceiptStore.newToken());
             prefs(c).edit().putString("item." + id, item.toString()).apply();
         } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
         schedule(c, id, false);
@@ -144,10 +145,21 @@ public final class Inbox {
         return "Sent · " + DateFormat.getTimeFormat(c).format(new Date(sent));
     }
 
-    static synchronized void forget(Context c, String id, File file, boolean sent) {
-        SharedPreferences.Editor e = prefs(c).edit().remove("item." + id).remove("progress." + id)
+    private static SharedPreferences.Editor removeItem(Context c, String id) {
+        return prefs(c).edit().remove("item." + id).remove("progress." + id)
                 .remove("error." + id);
-        if (sent) e.putLong("sent", System.currentTimeMillis());
+    }
+
+    static synchronized void forget(Context c, String id, File file) {
+        if (removeItem(c, id).commit()) file.delete();
+    }
+
+    static synchronized void sent(Context c, String id, File file, JSONObject item, Endpoint endpoint)
+            throws JSONException {
+        if (!prefs(c).contains("item." + id)) return;
+        long now = System.currentTimeMillis();
+        SharedPreferences.Editor e = removeItem(c, id).putLong("sent", now);
+        ReceiptStore.remember(e, endpoint, id, item, now);
         if (e.commit()) file.delete();
     }
 }

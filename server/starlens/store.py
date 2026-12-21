@@ -7,7 +7,9 @@ import json
 import logging
 import os
 import re
+import secrets
 import shutil
+import stat
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -40,6 +42,46 @@ EXTENSION = {
 
 class Conflict(Exception):
     """A different upload already owns this ID."""
+
+
+def return_digest(folder: Path) -> bytes | None:
+    """Read a private return binding, never part of item or multipart metadata."""
+    try:
+        fd = os.open(
+            folder / ".return-sha256", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        )
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise Conflict
+        digest = stream.read(33)
+        if len(digest) != 32:
+            raise Conflict
+        return digest
+
+
+def check_return(folder: Path, digest: bytes | None):
+    existing = return_digest(folder)
+    if not secrets.compare_digest(existing or b"", digest or b""):
+        raise Conflict
+
+
+def bind_return(folder: Path, digest: bytes | None):
+    """Called only inside a locked, unpublished staging directory."""
+    if digest is None:
+        check_return(folder, None)
+        return
+    path = folder / ".return-sha256"
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    except FileExistsError:
+        check_return(folder, digest)
+        return
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(digest)
+        stream.flush()
+        os.fsync(fd)
 
 
 def checked_id(value: str) -> str:
@@ -102,20 +144,30 @@ class Inbox:
             f.flush()
             os.fsync(f.fileno())
         try:
-            # A single rename publishes both files. An existing nonempty
-            # directory cannot be replaced, even by parallel PUTs.
-            folder.rename(target)
+            # Serialize publication with the first chunk reserving its ID.
+            # No network transfer or media I/O runs under this root lock.
+            pending = self.root / f".parts-{item['id']}"
+            with locked(self.root, wait=True):
+                if folder != pending and pending.exists() and not target.exists():
+                    raise Conflict
+                folder.rename(target)
         except OSError as exc:
             if exc.errno not in {errno.ENOTEMPTY, errno.EEXIST}:
                 raise
             previous = self._metadata(target)
+            check_return(target, return_digest(folder))
             if previous["sha256"] != item["sha256"]:
                 raise Conflict
             return previous  # A retry never extends the original expiration.
         return item
 
     def append_part(
-        self, chunk: bytes, start: int, item: dict, days: int
+        self,
+        chunk: bytes,
+        start: int,
+        item: dict,
+        days: int,
+        binding: bytes | None = None,
     ) -> dict | None:
         """Accept only contiguous, aligned parts. A retry can repeat a prior part."""
         item_id = checked_id(item["id"])
@@ -125,6 +177,7 @@ class Inbox:
 
         def verify_completed():
             existing = self._metadata(target)
+            check_return(target, binding)
             if any(existing[key] != value for key, value in item.items()):
                 raise Conflict
             with (target / name).open("rb") as f:
@@ -133,22 +186,27 @@ class Inbox:
                     raise Conflict
             return existing
 
-        if target.exists():
+        with locked(self.root, wait=True):
+            completed = target.exists()
+            if not completed:
+                if start and not folder.exists():
+                    raise Conflict
+                folder.mkdir(mode=0o700, exist_ok=True)
+        if completed:
             return verify_completed()
-        if start and not folder.exists():
-            raise Conflict
-        folder.mkdir(mode=0o700, exist_ok=True)
         try:
             with locked(folder):
                 if target.exists():
                     return verify_completed()
                 header = folder / "part.json"
                 if header.exists():
+                    check_return(folder, binding)
                     if json.loads(header.read_text(encoding="utf-8")) != item:
                         raise Conflict
                 elif start:
                     raise Conflict
                 else:
+                    bind_return(folder, binding)
                     temp = folder / "new.json"
                     temp.write_text(json.dumps(item), encoding="utf-8")
                     temp.replace(header)

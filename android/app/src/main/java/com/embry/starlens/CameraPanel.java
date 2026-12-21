@@ -12,6 +12,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -29,7 +30,8 @@ final class CameraPanel extends LinearLayout {
     private static final int INK = 0xFF090F18, PAPER = 0xFFEFF7FF, SKY = 0xFFA7DCFF;
     private static final int PANEL = 0xFF182432, SCRIM = 0xDD0A121D, RED = 0xFFFF635F;
     final PreviewView preview;
-    final TextView status, photo, video, torch, off, flash, mic, library, settings, retry;
+    final TextView status, photo, video, torch, off, flash, mic, library, replies, delay, retry;
+    final ImageButton settings;
     final Shutter shutter;
     private final TextView info, hint, timer;
     private final View focus, blink;
@@ -49,7 +51,7 @@ final class CameraPanel extends LinearLayout {
         });
 
         LinearLayout header = row();
-        header.setPadding(dp(16), 0, dp(16), 0);
+        header.setPadding(dp(14), 0, dp(6), 0);
         TextView title = label("Starlens", 20);
         title.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         title.setCompoundDrawablesWithIntrinsicBounds(R.drawable.camera_mark, 0, 0, 0);
@@ -57,9 +59,16 @@ final class CameraPanel extends LinearLayout {
         header.addView(title, new LayoutParams(0, MATCH_PARENT, 1));
         status = button("");
         status.setMaxWidth(dp(160));
-        status.setPadding(dp(14), 0, dp(14), 0);
+        status.setPadding(dp(12), 0, dp(12), 0);
         status.setBackground(pill(PANEL));
-        header.addView(status, new LayoutParams(WRAP_CONTENT, dp(46)));
+        header.addView(status, new LayoutParams(WRAP_CONTENT, dp(48)));
+        settings = new ImageButton(context);
+        settings.setImageResource(R.drawable.camera_settings);
+        settings.setContentDescription("Settings");
+        settings.setBackgroundResource(android.R.color.transparent);
+        LayoutParams gear = new LayoutParams(dp(48), dp(48));
+        gear.setMarginStart(dp(6));
+        header.addView(settings, gear);
         addView(header, new LayoutParams(MATCH_PARENT, dp(62)));
 
         body = row();
@@ -92,6 +101,13 @@ final class CameraPanel extends LinearLayout {
         LayoutParams micPosition = new LayoutParams(dp(84), dp(48));
         micPosition.setMarginStart(dp(8));
         strip.addView(mic, micPosition);
+        delay = button("1 s");
+        delay.setCompoundDrawablesWithIntrinsicBounds(R.drawable.camera_delay, 0, 0, 0);
+        delay.setCompoundDrawablePadding(dp(4));
+        delay.setPadding(dp(12), 0, dp(12), 0);
+        LayoutParams delayPosition = new LayoutParams(WRAP_CONTENT, dp(48));
+        delayPosition.setMarginStart(dp(8));
+        strip.addView(delay, delayPosition);
         finder.addView(strip, overlay(Gravity.TOP | Gravity.CENTER_HORIZONTAL, 10));
 
         hint = badge();
@@ -128,7 +144,7 @@ final class CameraPanel extends LinearLayout {
         library = action(actions, "Library", R.drawable.camera_library);
         shutter = new Shutter(context);
         actions.addView(shutter, new LayoutParams(dp(88), dp(88)));
-        settings = action(actions, "Settings", R.drawable.camera_settings);
+        replies = action(actions, "Replies", R.drawable.camera_replies);
         controls.addView(actions, new LayoutParams(MATCH_PARENT, WRAP_CONTENT));
         body.addView(controls);
         orient(getResources().getConfiguration());
@@ -152,7 +168,7 @@ final class CameraPanel extends LinearLayout {
         if (!TextUtils.equals(status.getText(), text) || this.paired != paired) {
             status.setText(text);
             status.setTextColor(paired ? SKY : 0xFFFFD497);
-            status.setContentDescription("Open settings. " + text);
+            status.setContentDescription(paired ? "Read receipts and replies. " + text : text);
             this.paired = paired;
             showHint(null);
         }
@@ -168,7 +184,7 @@ final class CameraPanel extends LinearLayout {
     void update(boolean movie, boolean sound, String light, boolean hasLight, boolean ready,
                 boolean saving, boolean recording) {
         boolean busy = recording || saving;
-        for (View v : new View[]{photo, video, mic, library, settings, status, retry}) {
+        for (View v : new View[]{photo, video, mic, library, settings, status, retry, replies, delay}) {
             v.setEnabled(!busy);
             v.setAlpha(busy ? .5f : 1f);
         }
@@ -182,6 +198,7 @@ final class CameraPanel extends LinearLayout {
         selected(flash, light.equals("flash"));
         selected(off, light.equals("off"));
         mic.setVisibility(movie ? VISIBLE : GONE);
+        delay.setVisibility(movie ? GONE : VISIBLE);
         mic.setText(sound ? "Mic on" : "Mic off");
         selected(mic, sound);
         if (!sound) mic.setBackground(pill(SCRIM));
@@ -210,12 +227,38 @@ final class CameraPanel extends LinearLayout {
         hint.setVisibility(text == null || timer.getVisibility() == VISIBLE ? GONE : VISIBLE);
     }
 
-    void focus(float x, float y) {
+    void delayState(boolean enabled, boolean pending) {
+        selected(delay, enabled);
+        delay.getCompoundDrawables()[0].setTint(enabled ? INK : PAPER);
+        if (!enabled) delay.setBackground(pill(SCRIM));
+        delay.setContentDescription("One-second timer " + (enabled ? "on" : "off"));
+        shutter.countdown = pending;
+        shutter.invalidate();
+        if (pending) {
+            shutter.setEnabled(true);
+            shutter.setAlpha(1);
+            shutter.setContentDescription("Photo in one second. Tap to cancel");
+        }
+    }
+
+    void replyCount(int count) {
+        replies.setText(count > 0 ? "Replies · " + count : "Replies");
+        replies.setTextColor(count > 0 ? SKY : PAPER);
+        replies.setContentDescription(count > 0 ? count + " new photo replies" : "Receipts and replies");
+    }
+
+    void focus(float x, float y, int color, long duration) {
         focus.setX(x - focus.getWidth() / 2f);
         focus.setY(y - focus.getHeight() / 2f);
+        ((GradientDrawable) focus.getBackground()).setStroke(dp(2), color);
         focus.animate().cancel();
         focus.setAlpha(1);
-        focus.animate().alpha(0).setStartDelay(600).setDuration(360).start();
+        focus.animate().alpha(0).setStartDelay(duration).setDuration(360).start();
+    }
+
+    void clearFocusIndicator() {
+        focus.animate().cancel();
+        focus.setAlpha(0f);
     }
 
     void snap() {
@@ -312,7 +355,7 @@ final class CameraPanel extends LinearLayout {
 
     static final class Shutter extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private boolean video, recording;
+        private boolean video, recording, countdown;
 
         Shutter(Context context) {
             super(context);
@@ -341,6 +384,12 @@ final class CameraPanel extends LinearLayout {
                 canvas.drawRoundRect(x-side, y-side, x+side, y+side, r * .12f, r * .12f, paint);
             } else {
                 canvas.drawCircle(x, y, r * (isPressed() ? .64f : .77f), paint);
+                if (countdown) {
+                    paint.setColor(INK);
+                    paint.setTextAlign(Paint.Align.CENTER);
+                    paint.setTextSize(r * .9f);
+                    canvas.drawText("1", x, y - (paint.ascent() + paint.descent()) / 2f, paint);
+                }
             }
         }
     }

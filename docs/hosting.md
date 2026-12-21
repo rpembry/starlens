@@ -40,7 +40,7 @@ Create `~/.config/starlens/` with mode 0700. The following four JSON files go th
 {"client_id": "replace-with-id", "client_secret": "replace-with-secret", "expires_at": "2030-01-01T00:00:00Z"}
 ```
 
-The owner setup page reads these secrets on demand. The QR grants upload access. The agent key grants inbox read and share access. Use a trusted computer. Anyone holding a copy can use that role until revoked or expired. When renewing, update the local expiration field. Reconnect clients if the credentials change.
+Open the owner setup page on a trusted computer. It reads these secrets on demand. The phone credential allows uploads. Receipts and reply previews also require a secret for the individual upload. The phone has no gallery access through this credential. The agent key grants inbox read and share access. Anyone holding a copy can use that role until revoked or expired. When renewing, update the local expiration field. Reconnect clients if the credentials change.
 
 ## Install on the inbox host
 
@@ -54,6 +54,12 @@ systemctl --user status starlens-receive starlens-remote
 The script installs under `~/.local/opt/starlens/`, keeps media in `~/.local/share/starlens/items/`, creates `~/.local/bin/starlens-mcp` and enables user units. User services require an active user manager. Verify ports 18746 and 18747 are free first. The units bind only to loopback. Keep the host clock synchronized and allow HTTPS access for Access signing keys.
 
 Publish the tunnel's proxied DNS record after Access is in place. Verify anonymous web visitors go to sign-in and anonymous machine clients are denied. Visit **/setup → Check setup** as owner. This tests the server's phone and remote credentials and checks for the local launcher. Test each real client separately.
+
+### Phone receipts and replies
+
+Upgrade the server and Android app to 1.2.0 or later. Keep the existing phone policy on all of `/v1`. Forward `X-Starlens-Return` on uploads and reply requests. The phone generates a random token for each new upload and sends it on every chunk and retry. The server binds its SHA-256 digest on the first part, separately from media metadata. Older uploads without a binding remain available to agents and cannot receive phone replies.
+
+Allow `POST /v1/receipts` and `GET /v1/replies/{parent_id}/{id}`. Keep request bodies and token headers out of logs. The first endpoint accepts upload IDs and tokens, returning matching live receipts, first recorded view times and reply IDs. The second returns only a JPEG preview for a linked agent image. The phone checks for updates in the foreground. Deleting or expiring either item ends phone access to that preview. The agent image retains its own inbox lifetime.
 
 ## Connect agents
 
@@ -75,7 +81,7 @@ To retire wake, cancel any pending request, remove the `codex-wake` flag and rec
 
 ### Optional standalone upload mode
 
-For an HTTPS reverse proxy without Access, start with a separate empty config directory. From `server/` run `uv run --frozen python -m starlens.pair --config "$HOME/.config/starlens" --url https://photos.example.com --open`. This creates a private bearer token and an offline QR page. Use the same server installer and send HTTPS traffic to port 18746. This mode provides phone uploads and local MCP only. Without a web audience, the gallery and credential page are disabled. Keep the local pairing page off public web servers.
+For an HTTPS reverse proxy without Access, start with a separate empty config directory. From `server/` run `uv run --frozen python -m starlens.pair --config "$HOME/.config/starlens" --url https://photos.example.com --open`. This creates a private bearer token and an offline QR page. Use the same server installer and send HTTPS traffic to port 18746. This mode supports phone uploads, receipts, replies and local MCP. Without a web audience, the gallery and credential page are disabled. Keep the local pairing page off public web servers.
 
 ### Optional printer camera
 

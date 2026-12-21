@@ -39,7 +39,7 @@ public final class SendWorker extends Worker {
             long captured = item.getLong("time");
             int days = item.getInt("days");
             if (size == 0 || System.currentTimeMillis() >= captured + days * Inbox.DAY) {
-                Inbox.forget(c, id, file, false);
+                Inbox.forget(c, id, file);
                 return Result.success();
             }
             prefs.edit().remove("error." + id).apply();
@@ -61,6 +61,7 @@ public final class SendWorker extends Worker {
                         req.setRequestProperty("X-Captured-At", Long.toString(captured));
                         req.setRequestProperty("X-Batch", item.getString("batch"));
                         req.setRequestProperty("X-Retention-Days", Integer.toString(days));
+                        if (item.has("token")) req.setRequestProperty("X-Starlens-Return", item.getString("token"));
                         if (split) req.setRequestProperty("Content-Range",
                                 "bytes " + offset + "-" + (offset + count - 1) + "/" + size);
                         try (OutputStream out = req.getOutputStream()) {
@@ -89,7 +90,7 @@ public final class SendWorker extends Worker {
                     }
                 }
             }
-            Inbox.forget(c, id, file, true);
+            Inbox.sent(c, id, file, item, endpoint);
             return Result.success();
         } catch (IOException e) {
             return problem(prefs, id, "Waiting for connection", true);

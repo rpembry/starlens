@@ -17,7 +17,16 @@ from starlette.requests import ClientDisconnect
 
 from .auth import access_settings, authorization, web_authorization
 from .gallery import SecurityHeaders, gallery_router
-from .store import PART_SIZE, Conflict, Inbox, checked_id, filename, timestamp
+from .phone import phone_router, upload_binding
+from .store import (
+    PART_SIZE,
+    Conflict,
+    Inbox,
+    bind_return,
+    checked_id,
+    filename,
+    timestamp,
+)
 
 
 async def cleanup(inbox: Inbox):
@@ -120,12 +129,13 @@ def create_app(data: Path, config: Path) -> FastAPI:
     @upload_api.put("/parts/{item_id}")
     async def append(item_id: str, request: Request):
         item, days, start, size = parse_upload(request, item_id, multipart=True)
+        binding = upload_binding(request)
         with upload_errors():
             chunk = await request.body()
             if len(chunk) != size:
                 raise HTTPException(400, "Incorrect Content-Length.")
             receipt = await asyncio.to_thread(
-                inbox.append_part, chunk, start, item, days
+                inbox.append_part, chunk, start, item, days, binding
             )
         if receipt is None:
             return {"id": item_id, "received": start + size}
@@ -134,8 +144,10 @@ def create_app(data: Path, config: Path) -> FastAPI:
     @upload_api.put("/media/{item_id}")
     async def upload(item_id: str, request: Request):
         item, days, _, _ = parse_upload(request, item_id)
+        binding = upload_binding(request)
         with upload_errors():
             with inbox.staging() as folder:
+                await asyncio.to_thread(bind_return, folder, binding)
                 digest = hashlib.sha256()
                 count = 0
                 with (folder / filename(item["mime_type"])).open("xb") as f:
@@ -153,6 +165,7 @@ def create_app(data: Path, config: Path) -> FastAPI:
                 receipt = await asyncio.to_thread(inbox.publish, folder, item, days)
         return {key: receipt[key] for key in ("id", "bytes", "sha256", "expires_at")}
 
+    upload_api.include_router(phone_router(inbox))
     app.include_router(upload_api)
     settings = access_settings(config)
     if settings and all(settings.get(k) for k in ("web_aud", "email", "host")):

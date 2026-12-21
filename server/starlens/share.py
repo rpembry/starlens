@@ -12,8 +12,9 @@ from uuid import uuid4
 
 from PIL import Image, UnidentifiedImageError
 
-from .previews import PHOTO_FORMATS
-from .store import Inbox, checked_id, filename, timestamp
+from .phone import can_reply
+from .previews import PHOTO_FORMATS, preview
+from .store import Inbox, checked_id, filename, locked, timestamp
 
 
 def video_type(path: Path) -> str:
@@ -66,7 +67,7 @@ def video_type(path: Path) -> str:
     raise ValueError
 
 
-def media_type(path: Path) -> str:
+def media_type(path: Path, *, image_only=False) -> str:
     try:
         try:
             with Image.open(path, formats=PHOTO_FORMATS) as image:
@@ -74,6 +75,8 @@ def media_type(path: Path) -> str:
                 image.verify()
                 return mime
         except UnidentifiedImageError:
+            if image_only:
+                raise
             return video_type(path)
     except (
         OSError,
@@ -82,9 +85,18 @@ def media_type(path: Path) -> str:
         Image.DecompressionBombError,
         subprocess.SubprocessError,
     ):
+        if image_only:
+            raise ValueError("A phone reply requires a supported image.") from None
         raise ValueError(
             "Expected a supported photo or video. Videos require ffprobe."
         ) from None
+
+
+def _recipient(inbox: Inbox, item_id: str) -> dict:
+    item, path = inbox.get(item_id)
+    if item["source"] != "phone" or not can_reply(path):
+        raise ValueError("Choose a live phone item with can_reply=true.")
+    return item
 
 
 def share(
@@ -93,10 +105,13 @@ def share(
     base64_data: str | None,
     retention_days: int,
     batch: str | None,
+    reply_to: str | None = None,
 ) -> str:
     if (path is None) == (base64_data is None):
         raise ValueError("Supply exactly one local path or plain base64_data.")
     batch = checked_id(batch) if batch is not None else str(uuid4())
+    if reply_to is not None:
+        parent = _recipient(inbox, reply_to)
     if path is not None:
         source = Path(path)
         if not source.is_absolute() or not source.is_file():
@@ -115,7 +130,7 @@ def share(
                 out.write(chunk)
             out.flush()
             os.fsync(out.fileno())
-        mime = media_type(staged)
+        mime = media_type(staged, image_only=reply_to is not None)
         item = {
             "id": str(uuid4()),
             "source": "agent",
@@ -126,5 +141,17 @@ def share(
             "bytes": staged.stat().st_size,
             "sha256": digest.hexdigest(),
         }
-        staged.rename(folder / filename(mime))
-        return inbox.publish(folder, item, retention_days)["id"]
+        media = staged.rename(folder / filename(mime))
+        if reply_to is None:
+            return inbox.publish(folder, item, retention_days)["id"]
+
+        # Header verification alone can miss truncated files. Require the same
+        # decoding and conversion the phone will use before publishing a reply.
+        preview(item, media, 1280)
+        with locked(inbox.root / reply_to, wait=True):
+            # A long copy may outlast deletion and a new upload under the same ID.
+            if _recipient(inbox, reply_to)["received_at"] != parent["received_at"]:
+                raise ValueError("The original phone item has changed.")
+            item["reply_to"] = reply_to
+            item["reply_to_received_at"] = parent["received_at"]
+            return inbox.publish(folder, item, retention_days)["id"]
